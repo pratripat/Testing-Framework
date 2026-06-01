@@ -1,0 +1,13 @@
+target/
+*.class
+*.jar
+*.war
+*.ear
+.idea/
+*.iml
+.eclipse/
+.settings/
+.classpath
+.project
+*.log
+integration-test-logs/

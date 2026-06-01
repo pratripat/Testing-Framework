@@ -1,0 +1,141 @@
+name: Integration Test Framework — CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  JAVA_VERSION: '17'
+  MAVEN_OPTS: '-Xmx2g -XX:+TieredCompilation'
+
+jobs:
+  # ── Build and unit test the framework library ────────────────────────────────
+  build:
+    name: Build framework-core
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Build framework-core
+        run: mvn -B clean package -pl framework-core -am -DskipTests
+
+      - name: Upload framework JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: framework-core-jar
+          path: framework-core/target/*.jar
+
+  # ── Build service Docker images (replace with your real build steps) ─────────
+  build-services:
+    name: Build service images
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build channel-service image
+        run: |
+          # Replace this with your actual Dockerfile path
+          echo "FROM eclipse-temurin:17-jre
+          COPY channel-service.jar /app/app.jar
+          ENTRYPOINT [\"java\",\"-jar\",\"/app/app.jar\"]" > /tmp/Dockerfile.channel
+          docker build -f /tmp/Dockerfile.channel -t banking/channel-service:latest . || true
+
+      - name: Build account-service image
+        run: |
+          echo "FROM eclipse-temurin:17-jre
+          COPY account-service.jar /app/app.jar
+          ENTRYPOINT [\"java\",\"-jar\",\"/app/app.jar\"]" > /tmp/Dockerfile.account
+          docker build -f /tmp/Dockerfile.account -t banking/account-service:latest . || true
+
+  # ── Integration tests ────────────────────────────────────────────────────────
+  integration-tests:
+    name: Integration Tests — ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    needs: [ build, build-services ]
+
+    strategy:
+      fail-fast: false        # Run all suites even if one fails
+      matrix:
+        suite:
+          - funds-transfer
+          - account-inquiry
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Download framework JAR
+        uses: actions/download-artifact@v4
+        with:
+          name: framework-core-jar
+          path: framework-core/target/
+
+      - name: Run ${{ matrix.suite }} integration tests
+        env:
+          # S3 reporting (optional — comment out if not using S3)
+          AWS_ACCESS_KEY_ID:     ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION:            ap-south-1
+          TEST_S3_BUCKET:        ${{ secrets.TEST_RESULTS_BUCKET }}
+          TEST_S3_PREFIX:        banking-platform/integration/${{ github.run_id }}/
+          # Testcontainers settings
+          TESTCONTAINERS_RYUK_DISABLED: false
+          DOCKER_HOST:           unix:///var/run/docker.sock
+        run: |
+          mvn -B verify \
+            -pl sample-banking-tests \
+            -am \
+            -Dtest=NONE \
+            -Dit.test=${{ matrix.suite == 'funds-transfer' && 'FundsTransferIT' || 'AccountInquiryIT' }} \
+            -Dfailsafe.failIfNoSpecifiedTests=false
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.suite }}
+          path: |
+            sample-banking-tests/target/failsafe-reports/
+            sample-banking-tests/target/integration-test-logs/
+
+      - name: Publish test summary
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Integration Tests — ${{ matrix.suite }}
+          path: sample-banking-tests/target/failsafe-reports/*.xml
+          reporter: java-junit
+
+  # ── Final gate ───────────────────────────────────────────────────────────────
+  integration-gate:
+    name: Integration Gate
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    if: always()
+
+    steps:
+      - name: Check all suites passed
+        run: |
+          if [ "${{ needs.integration-tests.result }}" != "success" ]; then
+            echo "One or more integration test suites failed"
+            exit 1
+          fi
+          echo "All integration test suites passed"

@@ -1,0 +1,209 @@
+package com.banking.testframework.container;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.output.Slf4jLogConsumer;
+import org.testcontainers.containers.wait.strategy.WaitStrategy;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.DockerImageName;
+
+import java.time.Duration;
+import java.util.*;
+import java.util.function.Consumer;
+
+/**
+ * General-purpose infrastructure container (PostgreSQL, Kafka, Redis, etc.).
+ *
+ * <p>Since Testcontainers provides dedicated modules for common databases, this class
+ * is the escape hatch for anything not covered by a named implementation. It accepts
+ * a custom {@link WaitStrategy} so callers can configure the right readiness check
+ * for any container type.</p>
+ *
+ * <pre>{@code
+ * // PostgreSQL example
+ * GenericInfraComponent postgres = GenericInfraComponent.builder("postgres", "postgres:15")
+ *     .port(5432)
+ *     .env("POSTGRES_DB", "banking_test")
+ *     .env("POSTGRES_USER", "test")
+ *     .env("POSTGRES_PASSWORD", "test")
+ *     .waitStrategy(Wait.forLogMessage(".*database system is ready.*", 1))
+ *     .exposeEnv("SPRING_DATASOURCE_URL",
+ *                c -> "jdbc:postgresql://" + c.getAlias() + ":5432/banking_test")
+ *     .build();
+ * }</pre>
+ */
+public class GenericInfraComponent implements DeployableComponent {
+
+    private static final Logger log = LoggerFactory.getLogger(GenericInfraComponent.class);
+
+    private final String alias;
+    private final String dockerImage;
+    private final int containerPort;
+    private final WaitStrategy waitStrategy;
+    private final Map<String, String> staticEnv;
+    private final List<String> dependsOn;
+    private final List<ExposedEnvEntry> exposedEnvEntries;
+    private final Consumer<GenericContainer<?>> containerCustomizer;
+    private final String componentType;
+
+    private GenericContainer<?> container;
+
+    private GenericInfraComponent(Builder builder) {
+        this.alias = builder.alias;
+        this.dockerImage = builder.dockerImage;
+        this.containerPort = builder.containerPort;
+        this.waitStrategy = builder.waitStrategy;
+        this.staticEnv = Collections.unmodifiableMap(builder.staticEnv);
+        this.dependsOn = Collections.unmodifiableList(builder.dependsOn);
+        this.exposedEnvEntries = Collections.unmodifiableList(builder.exposedEnvEntries);
+        this.containerCustomizer = builder.containerCustomizer;
+        this.componentType = builder.componentType;
+    }
+
+    @Override
+    public String getAlias() { return alias; }
+
+    @Override
+    public List<String> getDependsOn() { return dependsOn; }
+
+    @Override
+    public String getComponentType() { return componentType; }
+
+    @Override
+    @SuppressWarnings("resource")
+    public void build(Network network, Map<String, String> extraEnv) {
+        Map<String, String> mergedEnv = new LinkedHashMap<>(staticEnv);
+        mergedEnv.putAll(extraEnv);
+
+        GenericContainer<?> c = new GenericContainer<>(DockerImageName.parse(dockerImage))
+                .withExposedPorts(containerPort)
+                .withNetwork(network)
+                .withNetworkAliases(alias)
+                .withEnv(mergedEnv)
+                .withLogConsumer(new Slf4jLogConsumer(
+                        LoggerFactory.getLogger("container." + alias)))
+                .waitingFor(waitStrategy.withStartupTimeout(Duration.ofMinutes(2)));
+
+        if (containerCustomizer != null) containerCustomizer.accept(c);
+        this.container = c;
+    }
+
+    @Override
+    public void start() {
+        Objects.requireNonNull(container);
+        container.start();
+    }
+
+    @Override
+    public void stop() {
+        if (container != null && container.isRunning()) {
+            log.info("[{}] Stopping infra container", alias);
+            container.stop();
+        }
+    }
+
+    @Override
+    public String getBaseUrl() {
+        Objects.requireNonNull(container);
+        return container.getHost() + ":" + container.getMappedPort(containerPort);
+    }
+
+    @Override
+    public Map<String, String> getExposedEnvironment() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (ExposedEnvEntry entry : exposedEnvEntries) {
+            result.put(entry.key(), entry.valueSupplier().apply(this));
+        }
+        return result;
+    }
+
+    @Override
+    public String getRecentLogs(int maxLines) {
+        if (container == null) return "(not started)";
+        try {
+            String logs = container.getLogs();
+            String[] lines = logs.split("\n");
+            int start = Math.max(0, lines.length - maxLines);
+            return String.join("\n", Arrays.copyOfRange(lines, start, lines.length));
+        } catch (Exception e) {
+            return "(log retrieval failed: " + e.getMessage() + ")";
+        }
+    }
+
+    /** Returns the mapped host port for the primary container port. */
+    public int getMappedPort() {
+        return container.getMappedPort(containerPort);
+    }
+
+    // -------------------------------------------------------------------------
+    // Builder
+    // -------------------------------------------------------------------------
+
+    public static Builder builder(String alias, String dockerImage) {
+        return new Builder(alias, dockerImage);
+    }
+
+    public static class Builder {
+        private final String alias;
+        private final String dockerImage;
+        private int containerPort = 80;
+        private WaitStrategy waitStrategy = Wait.forListeningPort();
+        private final Map<String, String> staticEnv = new LinkedHashMap<>();
+        private final List<String> dependsOn = new ArrayList<>();
+        private final List<ExposedEnvEntry> exposedEnvEntries = new ArrayList<>();
+        private Consumer<GenericContainer<?>> containerCustomizer;
+        private String componentType = "infra";
+
+        public Builder(String alias, String dockerImage) {
+            this.alias = alias;
+            this.dockerImage = dockerImage;
+        }
+
+        public Builder port(int port) { this.containerPort = port; return this; }
+
+        public Builder waitStrategy(WaitStrategy strategy) {
+            this.waitStrategy = strategy; return this;
+        }
+
+        public Builder env(String key, String value) {
+            this.staticEnv.put(key, value); return this;
+        }
+
+        public Builder env(Map<String, String> env) {
+            this.staticEnv.putAll(env); return this;
+        }
+
+        public Builder dependsOn(String... aliases) {
+            this.dependsOn.addAll(Arrays.asList(aliases)); return this;
+        }
+
+        public Builder componentType(String type) { this.componentType = type; return this; }
+
+        /**
+         * Declares an environment variable that this component will expose to dependent
+         * components after it starts. The value is computed from the started component
+         * so it can include resolved host/port information.
+         *
+         * @param envKey         the variable name (e.g. SPRING_DATASOURCE_URL)
+         * @param valueSupplier  function from the started component to the value string
+         */
+        public Builder exposeEnv(String envKey,
+                                 java.util.function.Function<GenericInfraComponent, String> valueSupplier) {
+            this.exposedEnvEntries.add(new ExposedEnvEntry(envKey, valueSupplier));
+            return this;
+        }
+
+        public Builder customize(Consumer<GenericContainer<?>> customizer) {
+            this.containerCustomizer = customizer; return this;
+        }
+
+        public GenericInfraComponent build() {
+            return new GenericInfraComponent(this);
+        }
+    }
+
+    private record ExposedEnvEntry(String key,
+                                   java.util.function.Function<GenericInfraComponent, String> valueSupplier) {}
+}

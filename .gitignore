@@ -1,0 +1,19 @@
+# Compiled class files
+*.class
+
+# Logs
+*.log
+
+# Package files
+*.jar
+*.war
+*.ear
+
+*target/
+
+# JVM crash logs
+hs_err_pid*
+
+# OS files
+.DS_Store
+Thumbs.db
