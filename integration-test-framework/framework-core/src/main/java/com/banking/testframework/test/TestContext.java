@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 /**
  * Runtime context injected into every {@link TestCase}.
@@ -34,6 +35,9 @@ public class TestContext {
 
     /** Mutable per-test metadata bag — tests can write to this for reporting. */
     private final Map<String, String> testMetadata = new HashMap<>();
+
+    /** Suite-level metadata persisted across tests (tests may record values for later tests). */
+    private final Map<String, String> suiteMetadata = new HashMap<>();
 
     public TestContext(Map<String, String> serviceUrls,
                        Map<String, WireMockServer> mockServers,
@@ -135,12 +139,15 @@ public class TestContext {
      * Useful for capturing correlation IDs, CBS reference numbers, etc.
      */
     public void recordMetadata(String key, String value) {
-        testMetadata.put(key, value);
+        // Persisted at suite-level so tests can pass values to later tests
+        suiteMetadata.put(key, value);
     }
 
-    /** Returns the metadata accumulated by the currently running test. */
+    /** Returns the metadata accumulated by the currently running test and suite-level values. */
     public Map<String, String> getTestMetadata() {
-        return Collections.unmodifiableMap(testMetadata);
+        Map<String, String> merged = new LinkedHashMap<>(suiteMetadata);
+        merged.putAll(testMetadata);
+        return Collections.unmodifiableMap(merged);
     }
 
     /** Clears per-test metadata — called by the framework between tests. */

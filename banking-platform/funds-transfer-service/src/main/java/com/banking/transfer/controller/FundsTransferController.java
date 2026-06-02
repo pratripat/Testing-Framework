@@ -24,7 +24,7 @@ public class FundsTransferController {
 
     @GetMapping("/{txnRef}")
     public ResponseEntity<TransferDtos.TransferResponse> getTransfer(
-            @PathVariable String txnRef) {
+            @PathVariable("txnRef") String txnRef) {
         return ResponseEntity.ok(service.getTransfer(txnRef));
     }
 }

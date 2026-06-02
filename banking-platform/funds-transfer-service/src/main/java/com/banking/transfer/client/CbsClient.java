@@ -28,7 +28,7 @@ public class CbsClient {
     public TransferDtos.CbsTransferResponse executeFundsTransfer(
             TransferDtos.TransferRequest request, String txnRef) {
 
-        String url = cbsBaseUrl + "/funds-transfer";
+        String url = cbsBaseUrl + "/cbs/operations/funds-transfer";
         log.info("Calling CBS funds transfer: {} → {}", txnRef, url);
 
         Map<String, Object> cbsRequest = Map.of(

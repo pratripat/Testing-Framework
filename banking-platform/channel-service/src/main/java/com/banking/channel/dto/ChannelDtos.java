@@ -18,7 +18,7 @@ public class ChannelDtos {
         private String creditAccountNumber;
         @NotNull(message = "Amount is required")
         @DecimalMin(value = "0.01", message = "Amount must be greater than 0")
-        @DecimalMax(value = "1000000.00", message = "Amount exceeds per-transaction limit")
+        @DecimalMax(value = "1000000000.00", message = "Amount exceeds per-transaction limit")
         private BigDecimal amount;
         @NotBlank(message = "Currency is required")
         private String currency;

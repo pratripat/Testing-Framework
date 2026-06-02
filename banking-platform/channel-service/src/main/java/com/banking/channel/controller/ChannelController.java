@@ -34,19 +34,19 @@ public class ChannelController {
 
     @GetMapping("/accounts/{accountNumber}")
     public ResponseEntity<ChannelDtos.AccountResponse> getAccount(
-            @PathVariable String accountNumber) {
+            @PathVariable("accountNumber") String accountNumber) {
         return ResponseEntity.ok(clients.getAccount(accountNumber));
     }
 
     @GetMapping("/accounts/{accountNumber}/balance")
     public ResponseEntity<ChannelDtos.BalanceResponse> getBalance(
-            @PathVariable String accountNumber) {
+            @PathVariable("accountNumber") String accountNumber) {
         return ResponseEntity.ok(clients.getBalance(accountNumber));
     }
 
     @GetMapping("/accounts/customer/{customerId}")
     public ResponseEntity<List<ChannelDtos.AccountResponse>> getAccountsByCustomer(
-            @PathVariable String customerId) {
+            @PathVariable("customerId") String customerId) {
         return ResponseEntity.ok(clients.getAccountsByCustomer(customerId));
     }
 
@@ -54,7 +54,7 @@ public class ChannelController {
 
     @GetMapping("/accounts/{accountNumber}/mini-statement")
     public ResponseEntity<ChannelDtos.MiniStatementResponse> getMiniStatement(
-            @PathVariable String accountNumber) {
+            @PathVariable("accountNumber") String accountNumber) {
         return ResponseEntity.ok(clients.getMiniStatement(accountNumber));
     }
 }
