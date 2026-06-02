@@ -12,27 +12,14 @@ import org.testcontainers.utility.DockerImageName;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * General-purpose infrastructure container (PostgreSQL, Kafka, Redis, etc.).
  *
- * <p>Since Testcontainers provides dedicated modules for common databases, this class
- * is the escape hatch for anything not covered by a named implementation. It accepts
- * a custom {@link WaitStrategy} so callers can configure the right readiness check
- * for any container type.</p>
- *
- * <pre>{@code
- * // PostgreSQL example
- * GenericInfraComponent postgres = GenericInfraComponent.builder("postgres", "postgres:15")
- *     .port(5432)
- *     .env("POSTGRES_DB", "banking_test")
- *     .env("POSTGRES_USER", "test")
- *     .env("POSTGRES_PASSWORD", "test")
- *     .waitStrategy(Wait.forLogMessage(".*database system is ready.*", 1))
- *     .exposeEnv("SPRING_DATASOURCE_URL",
- *                c -> "jdbc:postgresql://" + c.getAlias() + ":5432/banking_test")
- *     .build();
- * }</pre>
+ * Fixed: exposeEnv() now stores plain String values resolved at build time
+ * (after start) rather than lambdas, so getExposedEnvironment() always returns
+ * correct values regardless of when it is called.
  */
 public class GenericInfraComponent implements DeployableComponent {
 
@@ -47,6 +34,9 @@ public class GenericInfraComponent implements DeployableComponent {
     private final List<ExposedEnvEntry> exposedEnvEntries;
     private final Consumer<GenericContainer<?>> containerCustomizer;
     private final String componentType;
+
+    // Resolved after start() — populated by resolveExposedEnv()
+    private final Map<String, String> resolvedExposedEnv = new LinkedHashMap<>();
 
     private GenericContainer<?> container;
 
@@ -63,13 +53,19 @@ public class GenericInfraComponent implements DeployableComponent {
     }
 
     @Override
-    public String getAlias() { return alias; }
+    public String getAlias() {
+        return alias;
+    }
 
     @Override
-    public List<String> getDependsOn() { return dependsOn; }
+    public List<String> getDependsOn() {
+        return dependsOn;
+    }
 
     @Override
-    public String getComponentType() { return componentType; }
+    public String getComponentType() {
+        return componentType;
+    }
 
     @Override
     @SuppressWarnings("resource")
@@ -86,7 +82,9 @@ public class GenericInfraComponent implements DeployableComponent {
                         LoggerFactory.getLogger("container." + alias)))
                 .waitingFor(waitStrategy.withStartupTimeout(Duration.ofMinutes(2)));
 
-        if (containerCustomizer != null) containerCustomizer.accept(c);
+        if (containerCustomizer != null) {
+            containerCustomizer.accept(c);
+        }
         this.container = c;
     }
 
@@ -94,6 +92,26 @@ public class GenericInfraComponent implements DeployableComponent {
     public void start() {
         Objects.requireNonNull(container);
         container.start();
+        // Resolve exposed env values NOW — container is running, mapped port is known
+        resolveExposedEnv();
+        log.info("[{}] Started. Exposed env: {}", alias, resolvedExposedEnv);
+    }
+
+    /**
+     * Resolves all exposeEnv() lambdas now that the container is started and
+     * mapped ports are available.
+     */
+    private void resolveExposedEnv() {
+        for (ExposedEnvEntry entry : exposedEnvEntries) {
+            try {
+                String value = entry.valueSupplier().apply(this);
+                resolvedExposedEnv.put(entry.key(), value);
+                log.debug("[{}] Resolved exposed env: {}={}", alias, entry.key(), value);
+            } catch (Exception e) {
+                log.error("[{}] Failed to resolve exposed env key '{}': {}",
+                        alias, entry.key(), e.getMessage());
+            }
+        }
     }
 
     @Override
@@ -110,18 +128,21 @@ public class GenericInfraComponent implements DeployableComponent {
         return container.getHost() + ":" + container.getMappedPort(containerPort);
     }
 
+    /**
+     * Returns the pre-resolved exposed environment variables. These are
+     * resolved in start() so they are always available when ContainerRegistry
+     * calls this method after start().
+     */
     @Override
     public Map<String, String> getExposedEnvironment() {
-        Map<String, String> result = new LinkedHashMap<>();
-        for (ExposedEnvEntry entry : exposedEnvEntries) {
-            result.put(entry.key(), entry.valueSupplier().apply(this));
-        }
-        return result;
+        return Collections.unmodifiableMap(resolvedExposedEnv);
     }
 
     @Override
     public String getRecentLogs(int maxLines) {
-        if (container == null) return "(not started)";
+        if (container == null) {
+            return "(not started)";
+        }
         try {
             String logs = container.getLogs();
             String[] lines = logs.split("\n");
@@ -132,20 +153,20 @@ public class GenericInfraComponent implements DeployableComponent {
         }
     }
 
-    /** Returns the mapped host port for the primary container port. */
+    /**
+     * Returns the mapped host port for the primary container port.
+     */
     public int getMappedPort() {
         return container.getMappedPort(containerPort);
     }
 
-    // -------------------------------------------------------------------------
-    // Builder
-    // -------------------------------------------------------------------------
-
+    // ── Builder ────────────────────────────────────────────────────────────
     public static Builder builder(String alias, String dockerImage) {
         return new Builder(alias, dockerImage);
     }
 
     public static class Builder {
+
         private final String alias;
         private final String dockerImage;
         private int containerPort = 80;
@@ -161,42 +182,52 @@ public class GenericInfraComponent implements DeployableComponent {
             this.dockerImage = dockerImage;
         }
 
-        public Builder port(int port) { this.containerPort = port; return this; }
+        public Builder port(int port) {
+            this.containerPort = port;
+            return this;
+        }
 
         public Builder waitStrategy(WaitStrategy strategy) {
-            this.waitStrategy = strategy; return this;
+            this.waitStrategy = strategy;
+            return this;
         }
 
         public Builder env(String key, String value) {
-            this.staticEnv.put(key, value); return this;
+            this.staticEnv.put(key, value);
+            return this;
         }
 
         public Builder env(Map<String, String> env) {
-            this.staticEnv.putAll(env); return this;
+            this.staticEnv.putAll(env);
+            return this;
         }
 
         public Builder dependsOn(String... aliases) {
-            this.dependsOn.addAll(Arrays.asList(aliases)); return this;
+            this.dependsOn.addAll(Arrays.asList(aliases));
+            return this;
         }
 
-        public Builder componentType(String type) { this.componentType = type; return this; }
+        public Builder componentType(String type) {
+            this.componentType = type;
+            return this;
+        }
 
         /**
-         * Declares an environment variable that this component will expose to dependent
-         * components after it starts. The value is computed from the started component
-         * so it can include resolved host/port information.
+         * Declares an environment variable that this component will expose to
+         * dependent components after it starts.
          *
-         * @param envKey         the variable name (e.g. SPRING_DATASOURCE_URL)
-         * @param valueSupplier  function from the started component to the value string
+         * The value supplier receives the started component so it can reference
+         * resolved host/port/alias information.
          */
         public Builder exposeEnv(String envKey,
-                                 java.util.function.Function<GenericInfraComponent, String> valueSupplier) {
+                Function<GenericInfraComponent, String> valueSupplier) {
             this.exposedEnvEntries.add(new ExposedEnvEntry(envKey, valueSupplier));
             return this;
         }
 
         public Builder customize(Consumer<GenericContainer<?>> customizer) {
-            this.containerCustomizer = customizer; return this;
+            this.containerCustomizer = customizer;
+            return this;
         }
 
         public GenericInfraComponent build() {
@@ -205,5 +236,7 @@ public class GenericInfraComponent implements DeployableComponent {
     }
 
     private record ExposedEnvEntry(String key,
-                                   java.util.function.Function<GenericInfraComponent, String> valueSupplier) {}
+            Function<GenericInfraComponent, String> valueSupplier) {
+
+    }
 }

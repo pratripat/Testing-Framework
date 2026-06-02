@@ -18,19 +18,19 @@ public class AccountController {
 
     @GetMapping("/{accountNumber}")
     public ResponseEntity<AccountDtos.AccountResponse> getAccount(
-            @PathVariable String accountNumber) {
+            @PathVariable("accountNumber") String accountNumber) {
         return ResponseEntity.ok(accountService.getAccount(accountNumber));
     }
 
     @GetMapping("/{accountNumber}/balance")
     public ResponseEntity<AccountDtos.BalanceResponse> getBalance(
-            @PathVariable String accountNumber) {
+            @PathVariable("accountNumber") String accountNumber) {
         return ResponseEntity.ok(accountService.getBalance(accountNumber));
     }
 
     @GetMapping("/customer/{customerId}")
     public ResponseEntity<List<AccountDtos.AccountResponse>> getAccountsByCustomer(
-            @PathVariable String customerId) {
+            @PathVariable("customerId") String customerId) {
         return ResponseEntity.ok(accountService.getAccountsByCustomer(customerId));
     }
 
@@ -43,7 +43,7 @@ public class AccountController {
 
     @PutMapping("/{accountNumber}/balance")
     public ResponseEntity<Void> updateBalance(
-            @PathVariable String accountNumber,
+            @PathVariable("accountNumber") String accountNumber,
             @RequestBody AccountDtos.UpdateBalanceRequest request) {
         request.setAccountNumber(accountNumber);
         accountService.updateBalance(request);
@@ -52,8 +52,8 @@ public class AccountController {
 
     @PutMapping("/{accountNumber}/status")
     public ResponseEntity<AccountDtos.AccountResponse> updateStatus(
-            @PathVariable String accountNumber,
-            @RequestParam String status) {
+            @PathVariable("accountNumber") String accountNumber,
+            @RequestParam("status") String status) {
         return ResponseEntity.ok(accountService.updateStatus(accountNumber, status));
     }
 }

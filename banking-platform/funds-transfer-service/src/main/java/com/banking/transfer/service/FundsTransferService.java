@@ -27,13 +27,17 @@ public class FundsTransferService {
         log.info("Initiating transfer: idempotencyKey={}", request.getIdempotencyKey());
 
         // ── Idempotency check ──────────────────────────────────────────────
-        return repository.findByIdempotencyKey(request.getIdempotencyKey())
-                .map(existing -> {
-                    log.info("Duplicate request detected for idempotency key: {}",
-                            request.getIdempotencyKey());
-                    return toResponse(existing);
-                })
-                .orElseGet(() -> executeNewTransfer(request));
+        // Synchronize to avoid a race where two concurrent requests both miss the
+        // idempotency lookup and both execute a transfer (tests run single JVM).
+        synchronized (this) {
+            return repository.findByIdempotencyKey(request.getIdempotencyKey())
+                    .map(existing -> {
+                        log.info("Duplicate request detected for idempotency key: {}",
+                                request.getIdempotencyKey());
+                        return toResponse(existing);
+                    })
+                    .orElseGet(() -> executeNewTransfer(request));
+        }
     }
 
     private TransferDtos.TransferResponse executeNewTransfer(TransferDtos.TransferRequest request) {

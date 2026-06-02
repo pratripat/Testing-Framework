@@ -26,25 +26,25 @@ public class TransactionHistoryController {
 
     @GetMapping("/{txnRefNumber}")
     public ResponseEntity<TransactionDtos.TransactionResponse> getTransaction(
-            @PathVariable String txnRefNumber) {
+            @PathVariable("txnRefNumber") String txnRefNumber) {
         return ResponseEntity.ok(service.getTransaction(txnRefNumber));
     }
 
     @GetMapping("/account/{accountNumber}")
     public ResponseEntity<TransactionDtos.TransactionPageResponse> getTransactions(
-            @PathVariable String accountNumber,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @PathVariable("accountNumber") String accountNumber,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         return ResponseEntity.ok(service.getTransactions(accountNumber, page, size));
     }
 
     @GetMapping("/account/{accountNumber}/range")
     public ResponseEntity<TransactionDtos.TransactionPageResponse> getTransactionsByRange(
-            @PathVariable String accountNumber,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @PathVariable("accountNumber") String accountNumber,
+            @RequestParam(name = "from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+            @RequestParam(name = "to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
         return ResponseEntity.ok(
                 service.getTransactionsByDateRange(accountNumber, from, to, page, size));
     }

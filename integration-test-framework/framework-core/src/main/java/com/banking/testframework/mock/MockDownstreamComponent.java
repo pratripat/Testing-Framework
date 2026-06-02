@@ -7,23 +7,26 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.Network;
 
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.util.*;
 
 /**
  * A mock downstream system backed by an embedded WireMock server.
  *
- * <p>Unlike other {@link DeployableComponent} implementations that start a Docker
- * container, this one runs WireMock in-process (on a random port) and registers
- * itself on the Docker network by embedding a proxy container that forwards to
- * the in-process server.</p>
+ * WireMock runs in-process on the test JVM. Because Docker containers cannot
+ * reach the test JVM via "localhost", this component resolves the correct
+ * host-reachable address:
  *
- * <p>The in-process approach is intentional: it lets test cases interact directly
- * with the {@link WireMockServer} API to register stubs and verify interactions
- * without any container port mapping complexity.</p>
+ * - On Linux CI/Docker: uses the Docker bridge IP (172.17.0.1 or whichever
+ * docker0 interface is present). - On Mac/Windows Docker Desktop: uses
+ * "host.docker.internal".
  *
- * <p>For large-scale multi-container environments where the WireMock server must
- * be reachable by name from within Docker, use {@link ContainerizedMockComponent}
- * instead (which runs WireMock as a full Docker container).</p>
+ * The base URL returned by getBaseUrl() is always the localhost URL (for
+ * test-code use). The Docker-reachable URL is exposed via
+ * getExposedEnvironment() so dependent service containers can reach it.
  */
 public class MockDownstreamComponent implements DeployableComponent {
 
@@ -34,6 +37,11 @@ public class MockDownstreamComponent implements DeployableComponent {
     private final List<StubInitializer> initialStubs;
     private final int fixedPort;
 
+    /**
+     * Env var key that dependent containers use to find this mock.
+     */
+    private final String urlEnvKey;
+
     private WireMockServer wireMockServer;
 
     private MockDownstreamComponent(Builder builder) {
@@ -41,25 +49,31 @@ public class MockDownstreamComponent implements DeployableComponent {
         this.dependsOn = Collections.unmodifiableList(builder.dependsOn);
         this.initialStubs = Collections.unmodifiableList(builder.initialStubs);
         this.fixedPort = builder.fixedPort;
+        this.urlEnvKey = builder.urlEnvKey;
     }
 
     @Override
-    public String getAlias() { return alias; }
+    public String getAlias() {
+        return alias;
+    }
 
     @Override
-    public List<String> getDependsOn() { return dependsOn; }
+    public List<String> getDependsOn() {
+        return dependsOn;
+    }
 
     @Override
-    public String getComponentType() { return "cbs-mock"; }
+    public String getComponentType() {
+        return "cbs-mock";
+    }
 
     @Override
     public void build(Network network, Map<String, String> extraEnv) {
         WireMockConfiguration config = fixedPort > 0
                 ? WireMockConfiguration.options().port(fixedPort)
                 : WireMockConfiguration.options().dynamicPort();
-
         wireMockServer = new WireMockServer(config);
-        log.info("[{}] WireMock server configured on {}",
+        log.info("[{}] WireMock configured on {}",
                 alias, fixedPort > 0 ? "port " + fixedPort : "dynamic port");
     }
 
@@ -67,33 +81,62 @@ public class MockDownstreamComponent implements DeployableComponent {
     public void start() {
         Objects.requireNonNull(wireMockServer, "build() must be called before start()");
         wireMockServer.start();
-
-        // Register initial stubs declared at build time
         for (StubInitializer stub : initialStubs) {
             stub.register(wireMockServer);
         }
-
-        log.info("[{}] WireMock server started on port {} with {} initial stubs",
-                alias, wireMockServer.port(), initialStubs.size());
+        log.info("[{}] WireMock started on port {} — Docker-reachable at {}",
+                alias, wireMockServer.port(), getDockerReachableUrl());
     }
 
     @Override
     public void stop() {
         if (wireMockServer != null && wireMockServer.isRunning()) {
-            log.info("[{}] Stopping WireMock server", alias);
+            log.info("[{}] Stopping WireMock", alias);
             wireMockServer.stop();
         }
     }
 
+    /**
+     * Returns localhost URL — for use by test code running on the test JVM.
+     */
     @Override
     public String getBaseUrl() {
         Objects.requireNonNull(wireMockServer, "start() must be called before getBaseUrl()");
         return "http://localhost:" + wireMockServer.port();
     }
 
+    /**
+     * Returns the URL Docker containers should use to reach this WireMock
+     * server. On Linux: uses the docker0 bridge IP. On Mac/Windows Docker
+     * Desktop: uses host.docker.internal.
+     */
+    public String getDockerReachableUrl() {
+        Objects.requireNonNull(wireMockServer, "start() must be called before getDockerReachableUrl()");
+        return "http://" + resolveDockerHostAddress() + ":" + wireMockServer.port();
+    }
+
+    /**
+     * Exposes the Docker-reachable URL as an env var so dependent service
+     * containers can connect to this mock.
+     */
+    @Override
+    public Map<String, String> getExposedEnvironment() {
+        if (wireMockServer == null || !wireMockServer.isRunning()) {
+            return Collections.emptyMap();
+        }
+        if (urlEnvKey == null || urlEnvKey.isBlank()) {
+            return Collections.emptyMap();
+        }
+        String dockerUrl = getDockerReachableUrl();
+        log.info("[{}] Exposing env {}={}", alias, urlEnvKey, dockerUrl);
+        return Map.of(urlEnvKey, dockerUrl);
+    }
+
     @Override
     public String getRecentLogs(int maxLines) {
-        if (wireMockServer == null) return "(WireMock not started)";
+        if (wireMockServer == null) {
+            return "(WireMock not started)";
+        }
         try {
             var requests = wireMockServer.getAllServeEvents();
             int start = Math.max(0, requests.size() - maxLines);
@@ -111,52 +154,106 @@ public class MockDownstreamComponent implements DeployableComponent {
         }
     }
 
-    /** Returns the live WireMock server for stub registration and verification. */
     public WireMockServer getWireMockServer() {
         return wireMockServer;
     }
 
-    /** Resets all stubs and request log — useful in beforeEach hooks. */
     public void resetAll() {
         if (wireMockServer != null && wireMockServer.isRunning()) {
             wireMockServer.resetAll();
-            // Re-register initial stubs after reset
             for (StubInitializer stub : initialStubs) {
                 stub.register(wireMockServer);
             }
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Builder
-    // -------------------------------------------------------------------------
+    // ── Docker host resolution ─────────────────────────────────────────────
+    /**
+     * Resolves the IP address that Docker containers can use to reach the test
+     * JVM host.
+     *
+     * Strategy: 1. If "host.docker.internal" resolves (Mac/Windows Docker
+     * Desktop) → use it. 2. Otherwise scan network interfaces for the docker0
+     * bridge (Linux). 3. Fall back to 172.17.0.1 (standard Docker bridge
+     * default on Linux).
+     */
+    private static String resolveDockerHostAddress() {
+        // Try host.docker.internal first (Docker Desktop on Mac/Windows)
+        try {
+            InetAddress hostDockerInternal = InetAddress.getByName("host.docker.internal");
+            if (!hostDockerInternal.isLoopbackAddress()) {
+                return "host.docker.internal";
+            }
+        } catch (IOException ignored) {
+            // Not available — likely Linux
+        }
 
+        // On Linux, find the docker0 bridge interface IP
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                String name = iface.getName();
+                if (name.startsWith("docker") || name.startsWith("br-")) {
+                    Enumeration<InetAddress> addresses = iface.getInetAddresses();
+                    while (addresses.hasMoreElements()) {
+                        InetAddress addr = addresses.nextElement();
+                        if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
+                            log.debug("Resolved Docker host via interface {}: {}", name, addr.getHostAddress());
+                            return addr.getHostAddress();
+                        }
+                    }
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Could not enumerate network interfaces: {}", e.getMessage());
+        }
+
+        // Standard Linux Docker bridge default
+        log.warn("Could not resolve Docker host address — falling back to 172.17.0.1");
+        return "172.17.0.1";
+    }
+
+    // ── Builder ────────────────────────────────────────────────────────────
     public static Builder builder(String alias) {
         return new Builder(alias);
     }
 
     public static class Builder {
+
         private final String alias;
         private final List<String> dependsOn = new ArrayList<>();
         private final List<StubInitializer> initialStubs = new ArrayList<>();
-        private int fixedPort = 0; // 0 = dynamic
+        private int fixedPort = 0;
+        private String urlEnvKey;
 
         public Builder(String alias) {
             this.alias = alias;
         }
 
         public Builder dependsOn(String... aliases) {
-            this.dependsOn.addAll(Arrays.asList(aliases)); return this;
+            this.dependsOn.addAll(Arrays.asList(aliases));
+            return this;
         }
 
-        /** Registers a WireMock stub at server startup time. */
         public Builder withStub(StubInitializer initializer) {
-            this.initialStubs.add(initializer); return this;
+            this.initialStubs.add(initializer);
+            return this;
         }
 
-        /** Forces a specific port instead of a random one. */
         public Builder fixedPort(int port) {
-            this.fixedPort = port; return this;
+            this.fixedPort = port;
+            return this;
+        }
+
+        /**
+         * Env var key that will be set to the Docker-reachable URL of this
+         * mock. Example: "CBS_BASE_URL" → dependent containers get
+         * CBS_BASE_URL=http://172.17.0.1:PORT
+         */
+        public Builder exposeUrlAs(String envKey) {
+            this.urlEnvKey = envKey;
+            return this;
         }
 
         public MockDownstreamComponent build() {
@@ -166,6 +263,7 @@ public class MockDownstreamComponent implements DeployableComponent {
 
     @FunctionalInterface
     public interface StubInitializer {
+
         void register(WireMockServer server);
     }
 }
