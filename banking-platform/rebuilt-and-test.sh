@@ -6,7 +6,7 @@ set -euo pipefail
 echo "=========================================="
 echo " Step 1: Rebuild framework-core"
 echo "=========================================="
-cd ../integration-test-framework
+cd ../functional-test-framework
 mvn clean install -DskipTests -q
 cd ../banking-platform
 
@@ -35,6 +35,6 @@ docker images | grep "banking/" | awk '{printf "%-45s %-10s %s %s %s\n", $1, $2,
 
 echo ""
 echo "=========================================="
-echo " Step 5: Run integration tests"
+echo " Step 5: Run functional tests"
 echo "=========================================="
-mvn verify -pl banking-integration-tests -am
+mvn verify -pl banking-functional-tests -am

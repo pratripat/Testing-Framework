@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds all service JARs and Docker images required by the integration tests.
-# Run this before: mvn verify -pl banking-integration-tests
+# Builds all service JARs and Docker images required by the functional tests.
+# Run this before: mvn verify -pl banking-functional-tests
 set -euo pipefail
 
 echo "==> Building all service JARs..."
@@ -19,7 +19,7 @@ echo ""
 echo "==> Images built:"
 docker images | grep "banking/"
 echo ""
-echo "==> Ready to run integration tests:"
-echo "    mvn verify -pl banking-integration-tests -am"
+echo "==> Ready to run functional tests:"
+echo "    mvn verify -pl banking-functional-tests -am"
 echo "    # Or run a specific suite:"
-echo "    mvn verify -pl banking-integration-tests -Dit.test=EndToEndIT"
+echo "    mvn verify -pl banking-functional-tests -Dit.test=EndToEndIT"

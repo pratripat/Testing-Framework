@@ -1,6 +1,6 @@
 version: '3.8'
 
-# Local development stack — mirrors what the integration test framework deploys
+# Local development stack — mirrors what the functional test framework deploys
 # Usage: docker-compose up -d
 
 services:

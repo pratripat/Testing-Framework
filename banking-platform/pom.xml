@@ -15,7 +15,7 @@
         <module>funds-transfer-service</module>
         <module>transaction-history-service</module>
         <module>channel-service</module>
-        <module>banking-integration-tests</module>
+        <module>banking-functional-tests</module>
     </modules>
 
     <properties>
@@ -100,7 +100,7 @@
                     <executions>
                         <execution>
                             <goals>
-                                <goal>integration-test</goal>
+                                <goal>functional-test</goal>
                                 <goal>verify</goal>
                             </goals>
                         </execution>
