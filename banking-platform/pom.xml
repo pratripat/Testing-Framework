@@ -100,7 +100,7 @@
                     <executions>
                         <execution>
                             <goals>
-                                <goal>functional-test</goal>
+                                <goal>integration-test</goal>
                                 <goal>verify</goal>
                             </goals>
                         </execution>
