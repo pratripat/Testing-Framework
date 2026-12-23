@@ -14,7 +14,7 @@
     <modules>
         <module>framework-bom</module>
         <module>framework-core</module>
-        <module>sample-banking-tests</module>
+        <module>examples</module>
     </modules>
 
     <properties>

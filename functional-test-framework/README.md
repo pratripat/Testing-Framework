@@ -358,7 +358,7 @@ functional-test-framework/
 │
 ├── framework-bom/                     ← Bill of Materials
 │
-└── sample-banking-tests/              ← reference implementation
+└── examples/              ← reference implementation
     └── src/test/java/com/banking/tests/
         ├── suites/
         │   ├── FundsTransferSuite.java

@@ -20,15 +20,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Integration test suite covering Account Inquiry and Balance Check operations.
  *
- * <p>This suite demonstrates:</p>
+ * <p>
+ * This suite demonstrates:</p>
  * <ul>
- *   <li>Multi-component deployment (Postgres + CBS mock + two microservices)</li>
- *   <li>Environment variable propagation from Postgres to dependent services</li>
- *   <li>Multiple CBS operations on the same mock server</li>
- *   <li>Dormant/frozen account business rules</li>
+ * <li>Multi-component deployment (Postgres + CBS mock + two microservices)</li>
+ * <li>Environment variable propagation from Postgres to dependent services</li>
+ * <li>Multiple CBS operations on the same mock server</li>
+ * <li>Dormant/frozen account business rules</li>
  * </ul>
  *
- * <p>Component graph:</p>
+ * <p>
+ * Component graph:</p>
  * <pre>
  *   Test ─HTTP→ account-service ─HTTP→ core-banking-mock
  *                    │
@@ -37,9 +39,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class AccountInquirySuite extends AbstractTestSuiteDefinition {
 
-    public static final String POSTGRES       = "postgres";
-    public static final String CBS_MOCK       = "cbs-mock";
-    public static final String ACCOUNT_SVC    = "account-service";
+    public static final String POSTGRES = "postgres";
+    public static final String CBS_MOCK = "cbs-mock";
+    public static final String ACCOUNT_SVC = "account-service";
 
     public AccountInquirySuite() {
 
@@ -66,11 +68,11 @@ public class AccountInquirySuite extends AbstractTestSuiteDefinition {
 
         // ── Account Service ───────────────────────────────────────────────────
         addComponent(TomcatServiceComponent.builder(ACCOUNT_SVC, "banking/account-service:latest")
-                .port(8080)
+                .port(8081)
                 .healthCheckPath("/actuator/health")
                 .dependsOn(POSTGRES, CBS_MOCK)
                 // Static env — SPRING_DATASOURCE_* are injected by Postgres exposeEnv
-                .env("CBS_BASE_URL", "http://cbs-mock:8080/cbs/operations")
+                .env("CBS_BASE_URL", "http://cbs-mock:8080/funds-transfer")
                 .env("SPRING_PROFILES_ACTIVE", "integration")
                 .build());
 
@@ -131,7 +133,6 @@ public class AccountInquirySuite extends AbstractTestSuiteDefinition {
     }
 
     // ── Tests ─────────────────────────────────────────────────────────────────
-
     private TestResult testActiveAccountInquiry(TestContext ctx) throws Exception {
         String accountNumber = "ACC-" + UUID.randomUUID().toString().substring(0, 8);
 
@@ -295,7 +296,7 @@ public class AccountInquirySuite extends AbstractTestSuiteDefinition {
         assertThat(response.bodyAsJson().path("errorCode").asText())
                 .as("Error code must indicate upstream failure")
                 .isIn("CBS_UNAVAILABLE", "UPSTREAM_UNAVAILABLE",
-                      "SERVICE_UNAVAILABLE", "DOWNSTREAM_ERROR");
+                        "SERVICE_UNAVAILABLE", "DOWNSTREAM_ERROR");
 
         return TestResult.builder().status(TestStatus.PASSED).build();
     }

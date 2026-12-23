@@ -121,7 +121,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         String txnRef = "CBS" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
 
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess(txnRef))));
 
         var response = ctx.getHttpClient().post(
@@ -136,7 +136,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         assertThat(body.path("txnReferenceNumber").asText()).isNotBlank();
 
         ctx.getMockServer(CBS_MOCK).verify(1,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
 
         ctx.recordMetadata("txnRef", body.path("txnReferenceNumber").asText());
         return TestResult.builder().status(TestStatus.PASSED).build();
@@ -144,7 +144,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
 
     private TestResult testInsufficientFunds(TestContext ctx) throws Exception {
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferInsufficientFunds())));
 
         var response = ctx.getHttpClient().post(
@@ -164,7 +164,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         String cbsTxnRef = "CBSIDEM" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
 
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess(cbsTxnRef))));
 
         String payload = TestPayloads.fundsTransferRequest(
@@ -181,7 +181,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         assertThat(second.bodyAsJson().path("txnReferenceNumber").asText()).isEqualTo(firstTxnRef);
 
         ctx.getMockServer(CBS_MOCK).verify(1,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
 
         ctx.recordMetadata("txnRef", firstTxnRef);
         return TestResult.builder().status(TestStatus.PASSED).build();
@@ -189,7 +189,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
 
     private TestResult testCbsTimeout(TestContext ctx) throws Exception {
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess("TIMEOUT"))
                                 .withFixedDelay(30_000)));
 
@@ -216,7 +216,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         assertThat(response.code()).isEqualTo(400);
         assertThat(response.bodyAsJson().path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
         ctx.getMockServer(CBS_MOCK).verify(0,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
         return TestResult.builder().status(TestStatus.PASSED).build();
     }
 
@@ -230,13 +230,13 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         assertThat(response.code()).isEqualTo(400);
         assertThat(response.bodyAsJson().path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
         ctx.getMockServer(CBS_MOCK).verify(0,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
         return TestResult.builder().status(TestStatus.PASSED).build();
     }
 
     private TestResult testCbsUnavailable(TestContext ctx) throws Exception {
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferCbsUnavailable())));
 
         var response = ctx.getHttpClient().post(
@@ -254,7 +254,7 @@ public class FundsTransferServiceSuite extends AbstractTestSuiteDefinition {
         String txnRef = "CBSHIST" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
 
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess(txnRef))));
 
         ctx.getHttpClient().post(

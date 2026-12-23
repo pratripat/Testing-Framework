@@ -101,7 +101,7 @@ jobs:
           DOCKER_HOST:           unix:///var/run/docker.sock
         run: |
           mvn -B verify \
-            -pl sample-banking-tests \
+            -pl examples \
             -am \
             -Dtest=NONE \
             -Dit.test=${{ matrix.suite == 'funds-transfer' && 'FundsTransferIT' || 'AccountInquiryIT' }} \
@@ -113,15 +113,15 @@ jobs:
         with:
           name: test-results-${{ matrix.suite }}
           path: |
-            sample-banking-tests/target/failsafe-reports/
-            sample-banking-tests/target/functional-test-logs/
+            examples/target/failsafe-reports/
+            examples/target/functional-test-logs/
 
       - name: Publish test summary
         if: always()
         uses: dorny/test-reporter@v1
         with:
           name: Integration Tests — ${{ matrix.suite }}
-          path: sample-banking-tests/target/failsafe-reports/*.xml
+          path: examples/target/failsafe-reports/*.xml
           reporter: java-junit
 
   # ── Final gate ───────────────────────────────────────────────────────────────

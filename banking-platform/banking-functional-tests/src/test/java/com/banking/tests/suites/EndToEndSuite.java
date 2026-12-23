@@ -205,7 +205,7 @@ public class EndToEndSuite extends AbstractTestSuiteDefinition {
     private TestResult testSuccessfulFundsTransferViaChannel(TestContext ctx) throws Exception {
         String txnRef = "CBSE2E" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess(txnRef))));
 
         String idempotencyKey = TestPayloads.randomKey();
@@ -221,7 +221,7 @@ public class EndToEndSuite extends AbstractTestSuiteDefinition {
         assertThat(response.bodyAsJson().path("txnReferenceNumber").asText()).isNotBlank();
 
         ctx.getMockServer(CBS_MOCK).verify(1,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
 
         ctx.recordMetadata("transferTxnRef",
                 response.bodyAsJson().path("txnReferenceNumber").asText());
@@ -250,7 +250,7 @@ public class EndToEndSuite extends AbstractTestSuiteDefinition {
 
     private TestResult testInsufficientFundsViaChannel(TestContext ctx) throws Exception {
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferInsufficientFunds())));
 
         var response = ctx.getHttpClient().post(
@@ -270,7 +270,7 @@ public class EndToEndSuite extends AbstractTestSuiteDefinition {
 
         String txnRef = "CBSIDEM" + UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
         ctx.getMockServer(CBS_MOCK).stubFor(
-                post(urlEqualTo("/cbs/operations/funds-transfer"))
+                post(urlEqualTo("/funds-transfer"))
                         .willReturn(okJson(CbsStubs.fundsTransferSuccess(txnRef))));
 
         String payload = TestPayloads.fundsTransferRequest(
@@ -291,7 +291,7 @@ public class EndToEndSuite extends AbstractTestSuiteDefinition {
                 .isEqualTo(firstRef);
 
         ctx.getMockServer(CBS_MOCK).verify(1,
-                postRequestedFor(urlEqualTo("/cbs/operations/funds-transfer")));
+                postRequestedFor(urlEqualTo("/funds-transfer")));
 
         return TestResult.builder().status(TestStatus.PASSED).build();
     }

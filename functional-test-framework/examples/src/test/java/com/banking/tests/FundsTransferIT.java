@@ -17,12 +17,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * JUnit 5 runner for the {@link FundsTransferSuite}.
  *
  * <p>Maven Failsafe picks this up because the class name ends in {@code IT}.
- * Run with: {@code mvn verify -pl sample-banking-tests}</p>
+ * Run with: {@code mvn verify -pl examples}</p>
  *
  * <p>To run against a real channel-service image built locally:</p>
  * <pre>
  *   docker build -t banking/channel-service:latest ./channel-service
- *   mvn verify -pl sample-banking-tests
+ *   mvn verify -pl examples
  * </pre>
  *
  * <p>To enable S3 reporting, add {@code @ReportToS3} to this class or

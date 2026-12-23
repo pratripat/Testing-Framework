@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Demonstrates multi-component deployment (Postgres + CBS mock + account-service)
  * with environment variable propagation from the Postgres component to the service.</p>
  *
- * <p>Run with: {@code mvn verify -pl sample-banking-tests}</p>
+ * <p>Run with: {@code mvn verify -pl examples}</p>
  */
 @ExtendWith(IntegrationTestExtension.class)
 @IntegrationTestExtension.SuiteDefinitionClass(AccountInquirySuite.class)
